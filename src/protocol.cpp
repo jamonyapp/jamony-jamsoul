@@ -1433,6 +1433,46 @@ void CProtocol::CreateTicketMes ( const QString strTicket )
     CreateAndSendMessage ( PROTMESSID_JAMONY_TICKET, vecData );
 }
 
+// jamony 1119 v2: 插队版(欢哥方案)——组包后 push_front 排队首,白捡协议层 400ms 无收据
+// 重发机器;门口收票建频道→PutProtocolData 正常处理→自动回执→本条出队→后续消息自然流动。
+void CProtocol::CreateTicketMesPriority ( const QString strTicket )
+{
+    int iPos = 0; // init position pointer
+
+    const QByteArray strUTF8Ticket = strTicket.toUtf8();
+    const int        iEntrLen      = 2 + strUTF8Ticket.size();
+
+    CVector<uint8_t> vecData ( iEntrLen );
+    PutStringUTF8OnStream ( vecData, iPos, strUTF8Ticket );
+
+    // take a counter from the normal counter space (回执记账走正路)
+    int iCurCounter;
+    Mutex.lock();
+    {
+        iCurCounter = iCounter;
+        iCounter++;
+    }
+    Mutex.unlock();
+
+    CVector<uint8_t> vecNewMessage;
+    GenMessageFrame ( vecNewMessage, iCurCounter, PROTMESSID_JAMONY_TICKET, vecData );
+
+    // enqueue at the FRONT — the door key must not queue behind regular traffic
+    bool bQueueWasEmpty;
+    Mutex.lock();
+    {
+        bQueueWasEmpty = SendMessQueue.empty();
+        SendMessQueue.push_front ( CSendMessage ( vecNewMessage, iCurCounter, PROTMESSID_JAMONY_TICKET ) );
+    }
+    Mutex.unlock();
+
+    // empty queue: kick an immediate send; non-empty: the 400ms resend tick picks up the new front
+    if ( bQueueWasEmpty )
+    {
+        SendMessage();
+    }
+}
+
 bool CProtocol::EvaluateTicketMes ( const CVector<uint8_t>& vecData )
 {
     int iPos = 0; // init position pointer

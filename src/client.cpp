@@ -345,12 +345,8 @@ void CClient::OnNewConnection()
     // connected clients list
     Channel.SetRemoteInfo ( ChannelInfo );
 
-    // jamony 1119: 一次性入场票——紧跟 CHANNEL_INFOS 呈票(同流相邻包)。旧服务器对未知
-    // ID37 无 case 即无视+无条件 ACK,零伤零重发风暴;无票(空串)照连,服务端仲裁。
-    if ( !strTicket.isEmpty() )
-    {
-        Channel.CreateTicketMes ( strTicket );
-    }
+    // jamony 1119 v2: 呈票已前移至 SetServerAddr(连接发起即呈,门口验票配套);此处不再重呈
+    // (旧服务器对 ID37 无 case 即无视+无条件 ACK,老路径零伤保留给观察档)
 
     // We have to send a connected clients list request since it can happen
     // that we just had connected to the server and then disconnected but
@@ -659,6 +655,10 @@ bool CClient::SetServerAddr ( QString strNAddr )
     {
         // apply address to the channel
         Channel.SetAddress ( HostAddress );
+
+        // jamony 1119 v2 门口验票:连接发起即插队呈票(排队首,欢哥方案;不等服务器应答;
+        // 无票照常,由服务端观察/强制档仲裁)
+        PresentTicket();
 
         return true;
     }
@@ -1087,6 +1087,10 @@ void CClient::Start()
     // Disable hibernation or display dimming if the app is running on Windows
     SetThreadExecutionState ( ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED );
 #endif
+
+    // jamony 1119 v2 门口验票:此处直达呈票(SetEnable 之后——禁用态不但不发还会把队列整个
+    // Protocol.Reset() 冲掉;声音引擎可能被构造期路径提前拉起使本函数被跳过,Connect 里兜底)
+    PresentTicket();
 }
 
 void CClient::Stop()

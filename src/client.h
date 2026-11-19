@@ -182,8 +182,14 @@ public:
     virtual ~CClient();
 
     // jamony 1119: 一次性入场票(--ticket 传入;公共成员直赋免动构造签名,不入 ini,进程内即弃;
-    // OnNewConnection 握手期呈出。空=无票照连,由服务端观察/强制档仲裁)
+    // 空=无票照连,由服务端观察/强制档仲裁)
     QString strTicket;
+
+    // jamony 1119 v2 门口验票:主动呈票(连接发起即呈,不等服务器应答——门口验票的服务器
+    // 收到票前零回应,旧「应答后才呈」会鸡生蛋僵死)。协议层 400ms 无收据重发自停。
+    // 在 CClientDlg::Connect 的 try 块后调用:声音引擎可能被更早的路径拉起使 Start() 被跳过
+    // (插桩实证),Start 末尾版够不着所有路径。
+    void PresentTicket() { if ( !strTicket.isEmpty() ) Channel.CreateTicketMesPriority ( strTicket ); }
 
     void Start();
     void Stop();

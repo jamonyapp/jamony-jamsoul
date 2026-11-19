@@ -1976,6 +1976,10 @@ void CClientDlg::Connect ( const QString& strSelectedAddress, const QString& str
             return;
         }
 
+        // jamony 1119 v2 门口验票:Connect 必经之路呈票(声音引擎可能被构造期路径提前拉起,
+        // IsRunning 真值会跳过 Start() 使其末尾的呈票够不着——插桩实证)
+        pClient->PresentTicket();
+
         // hide label connect to server
         lblConnectToServer->hide();
         lbrInputLevelL->setEnabled ( true );

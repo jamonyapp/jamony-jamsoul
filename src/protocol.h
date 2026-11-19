@@ -145,6 +145,10 @@ public:
     void CreateReqChanInfoMes();
     void CreateChatTextMes ( const QString strChatText );
     void CreateTicketMes ( const QString strTicket ); // jamony 1119: one-time admission ticket
+    // jamony 1119 v2: 插队版(欢哥方案)——push_front 排到队首。门口验票下队列头(如传输参数
+    // 消息)因服务器零回应永不出队,排尾的票被头阻塞(插桩实锤);票排首=白捡 400ms 重发机器
+    // +回执记账走正路。**严禁绕过队列的"直达"变体:无重发+孤儿回执,1119 已否决**
+    void CreateTicketMesPriority ( const QString strTicket );
     void CreateNetwTranspPropsMes ( const CNetworkTransportProps& NetTrProps );
     void CreateReqNetwTranspPropsMes();
     void CreateReqSplitMessSupportMes();

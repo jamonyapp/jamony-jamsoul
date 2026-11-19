@@ -50,7 +50,6 @@
 #include <QDateTime>
 #include <QHostAddress>
 #include <QFileInfo>
-#include <QTimer>
 #include <QHash>
 #include <algorithm>
 #ifdef USE_OPUS_SHARED_LIB
@@ -237,6 +236,14 @@ protected:
     // jamony 1119: 验签裁决(bOk=false 时:强制档=REJECT 日志+踢;观察档=记账放行)
     void HandleTicketVerdict ( const int iChanID, const bool bOk, const QString& strReason );
 
+    // jamony 1119 v2 门口验票: 验票+消费+出生频道+欢迎脉冲;返回频道号或 INVALID(=静默丢弃)。
+    // ⚠️调用链持 Mutex,本函数绝不加锁(同线程重入=死锁,1119 判例)
+    int DoorAdmitTicket ( const CHostAddress& RecHostAddr, const CVector<uint8_t>& vecbyMesBodyData );
+
+    // jamony 1119 v2: 新连接欢迎脉冲(自 OnNewConnection 抽出无锁版——门口出生的频道无音频路径
+    // 信号可借,直接调用;OnNewConnection 与门口两条路共用。⚠️调用方须已持 Mutex)
+    void SendConnectionWelcome ( const int iChID, const CHostAddress& RecHostAddr );
+
     // if server mode is normal or double system frame size
     bool bUseDoubleSystemFrameSize;
     int  iServerFrameSizeSamples;
@@ -332,14 +339,13 @@ protected:
     ELicenceType eLicenceType;
     bool         bDisconnectAllClientsOnQuit;
 
-    // jamony 1119: 一次性入场票(UDP 准入凭证)——观察/强制两档由 env 灰度
+    // jamony 1119 门口验票(v2,欢哥零纳秒铁律): 强制档下无票=频道根本不出生(零回应/不占座/不可见闻)
     QString                strTicketSecret;       // env JAMONY_TICKET_SECRET(空=功能整体旁路,等同 119 行为)
-    bool                   bTicketEnforce;        // env JAMONY_TICKET_ENFORCE=1:无票 10s 宽限巡查踢
+    bool                   bTicketEnforce;        // env JAMONY_TICKET_ENFORCE=1:门口铁闸生效
     quint16                iTicketServerPort;     // 本服务器监听端口(票面端口比对;原构造参数不存成员,此处存下)
-    CVector<bool>          vecbTicketOk;          // 每频道验票通过/豁免标记(免踢)
-    CVector<qint64>        veciTicketDeadline;    // 强制档首见开 10s 宽限窗(epoch 秒,0=未开窗)
+    CVector<QString>       vecstrTicketNick;      // 每频道票面昵称(门口记账;CHANNEL_INFOS 到达时纵深核对,不符请出)
     QHash<QString, qint64> hashUsedTickets;       // 已用票→到期时刻(重放防护:票绝对一次性;TTL=票窗 60s,惰性淘汰)
-    QTimer                 TicketSweepTimer;      // 强制档 5s 巡查(观察档不起=零成本)
+    QHash<QString, QPair<int, qint64>> hashTicketStrikes; // 来源IP→(坏票记过数,冷却截止):3次坏票=冷却600s
 
     CSignalHandler* pSignalHandler;
 
@@ -369,11 +375,8 @@ public slots:
 
     void OnNewConnection ( int iChID, int iTotChans, CHostAddress RecHostAddr );
 
-    // jamony 1119: 一次性入场票验签(签名→端口→过期→重放→昵称)+环回豁免
+    // jamony 1119 v2: 频道内票消息处理(观察档记账主战场;强制档下门口已验,此处仅容忍重复票)
     void OnTicketReceived ( int iChanID, const QString& strTicket );
-
-    // jamony 1119: 强制档巡查(仅 ENFORCE 且配密钥时由构造启动)
-    void OnTicketSweep();
 
     void OnServerFull ( CHostAddress RecHostAddr );
 
