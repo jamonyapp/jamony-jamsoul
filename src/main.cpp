@@ -149,6 +149,7 @@ int main ( int argc, char** argv )
     QString      strWelcomeMessage           = "";
     QString      strClientName               = "";
     QString      strClientBindIfName         = ""; // jamony 1112 P1: --bind-if 客户端绑物理网卡(VPN韧性)
+    QString      strTicket                   = ""; // jamony 1119: 一次性入场票(--ticket,壳从 api 领票后传入)
     QString      strJsonRpcSecretFileName    = "";
 
 #if defined( HEADLESS ) || defined( SERVER_ONLY )
@@ -589,6 +590,23 @@ int main ( int argc, char** argv )
             continue;
         }
 
+        // One-time admission ticket (jamony 1119) -----------------------------------
+        // 壳从 api 领票后传入;握手期紧跟 CHANNEL_INFOS 呈给服务端验签。
+        // 日志只记字节数不落票面内容(票=凭证,等同密码,进程内即弃不入 ini)。
+        if ( GetStringArgument ( argc,
+                                 argv,
+                                 i,
+                                 "--ticket", // no short form
+                                 "--ticket",
+                                 strArgument ) )
+        {
+            strTicket = strArgument;
+            qInfo() << qUtf8Printable ( QString ( "- admission ticket present: %1 bytes" ).arg ( strTicket.toUtf8().size() ) );
+            CommandLineOptions << "--ticket";
+            ClientOnlyOptions << "--ticket";
+            continue;
+        }
+
         // MIDI
         if ( GetStringArgument ( argc,
                                  argv,
@@ -997,6 +1015,9 @@ int main ( int argc, char** argv )
             Settings.Load ( CommandLineOptions );
             Client.SetSettings ( &Settings );
 
+            // jamony 1119: 一次性入场票注入(公共成员直传)
+            Client.strTicket = strTicket;
+
             // jamony: --clientname 同时设 profile name（调音台 fader tag 显示 jamony 昵称，覆盖 ini 预设）
             if ( !strClientName.isEmpty() )
             {
@@ -1311,6 +1332,7 @@ QString UsageArguments ( char** argv )
            "      --mutemyown         prevent me from hearing what I play in the server mix (headless only)\n"
            "      --clientname        client name (window title and JACK client name)\n"
            "      --bind-if           bind the client UDP socket to a network interface (e.g. en0)\n"
+           "      --ticket           one-time admission ticket issued by the jamony api\n"
            "      --ctrlmidich        configure MIDI controller\n"
            "\n"
            "Example: %1 -s --inifile myinifile.ini\n"

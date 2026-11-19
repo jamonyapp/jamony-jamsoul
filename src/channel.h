@@ -119,6 +119,9 @@ public:
 
     void SetRemoteInfo ( const CChannelCoreInfo ChInfo ) { Protocol.CreateChanInfoMes ( ChInfo ); }
 
+    // jamony 1119: 呈票(一次性入场票;握手期紧跟 CHANNEL_INFOS 发出,服务端验签)
+    void CreateTicketMes ( const QString& strTicket ) { Protocol.CreateTicketMes ( strTicket ); }
+
     void CreateReqChanInfoMes() { Protocol.CreateReqChanInfoMes(); }
     void CreateVersionAndOSMes() { Protocol.CreateVersionAndOSMes(); }
     void CreateMuteStateHasChangedMes ( const int iChanID, const bool bIsMuted ) { Protocol.CreateMuteStateHasChangedMes ( iChanID, bIsMuted ); }
@@ -304,6 +307,7 @@ signals:
     void MuteStateHasChangedReceived ( int iChanID, bool bIsMuted );
     void ReqChanInfo();
     void ChatTextReceived ( QString strChatText );
+    void TicketReceived ( QString strTicket ); // jamony 1119: 入场票上抛(服务端验签)
     void ReqNetTranspProps();
     void LicenceRequired ( ELicenceType eLicenceType );
     void VersionAndOSReceived ( COSUtil::EOpSystemType eOSType, QString strVersion );

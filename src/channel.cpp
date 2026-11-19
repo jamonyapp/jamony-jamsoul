@@ -113,6 +113,9 @@ CChannel::CChannel ( const bool bNIsServer ) :
 
     QObject::connect ( &Protocol, &CProtocol::ChatTextReceived, this, &CChannel::ChatTextReceived );
 
+    // jamony 1119: 一次性入场票——协议层收到后原样上抛,验签职责在 CServer
+    QObject::connect ( &Protocol, &CProtocol::TicketReceived, this, &CChannel::TicketReceived );
+
     QObject::connect ( &Protocol, &CProtocol::NetTranspPropsReceived, this, &CChannel::OnNetTranspPropsReceived );
 
     QObject::connect ( &Protocol, &CProtocol::ReqNetTranspProps, this, &CChannel::OnReqNetTranspProps );

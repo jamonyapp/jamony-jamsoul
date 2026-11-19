@@ -816,6 +816,10 @@ void CProtocol::ParseMessageBody ( const CVector<uint8_t>& vecbyMesBodyData, con
                     EvaluateChanInfoMes ( vecbyMesBodyDataRef );
                     break;
 
+                case PROTMESSID_JAMONY_TICKET:
+                    EvaluateTicketMes ( vecbyMesBodyDataRef );
+                    break;
+
                 case PROTMESSID_REQ_CHANNEL_INFOS:
                     EvaluateReqChanInfoMes();
                     break;
@@ -1401,6 +1405,53 @@ bool CProtocol::EvaluateChatTextMes ( const CVector<uint8_t>& vecData )
 
     // invoke message action
     emit ChatTextReceived ( strChatText );
+
+    return false; // no error
+}
+
+// jamony 1119: one-time admission ticket --------------------------------------
+// 票面(uid:port:nickname:role:exp:hexsig)由 api 铸造,协议层只搬运不解析——
+// 验签职责全在服务端 CServer::OnTicketReceived。
+void CProtocol::CreateTicketMes ( const QString strTicket )
+{
+    int iPos = 0; // init position pointer
+
+    // convert ticket string to utf-8
+    const QByteArray strUTF8Ticket = strTicket.toUtf8();
+
+    const int iStrUTF8Len = strUTF8Ticket.size(); // get utf-8 str. size / string
+
+    // size of message body
+    const int iEntrLen = 2 + iStrUTF8Len; // utf-8 str. size / string
+
+    // build data vector
+    CVector<uint8_t> vecData ( iEntrLen );
+
+    // ticket
+    PutStringUTF8OnStream ( vecData, iPos, strUTF8Ticket );
+
+    CreateAndSendMessage ( PROTMESSID_JAMONY_TICKET, vecData );
+}
+
+bool CProtocol::EvaluateTicketMes ( const CVector<uint8_t>& vecData )
+{
+    int iPos = 0; // init position pointer
+
+    // ticket string (upper bound 256 bytes, far above any valid ticket)
+    QString strTicket;
+    if ( GetStringFromStream ( vecData, iPos, 256, strTicket ) )
+    {
+        return true; // return error code
+    }
+
+    // check size: all data is read, the position must now be at the end
+    if ( iPos != vecData.Size() )
+    {
+        return true; // return error code
+    }
+
+    // invoke message action
+    emit TicketReceived ( strTicket );
 
     return false; // no error
 }

@@ -85,6 +85,7 @@
 #define PROTMESSID_REQ_SPLIT_MESS_SUPPORT   34 // request support for split messages
 #define PROTMESSID_SPLIT_MESS_SUPPORTED     35 // split messages are supported
 #define PROTMESSID_RAWAUDIO_SUPPORTED       36 // raw (uncompressed) audio is supported
+#define PROTMESSID_JAMONY_TICKET            37 // jamony 1119: one-time admission ticket (HMAC-signed; client sends it right after CHANNEL_INFOS, old servers ignore unknown IDs gracefully)
 
 // message IDs of connection less messages (CLM)
 // DEFINITION -> start at 1000, end at 1999, see IsConnectionLessMessageID
@@ -143,6 +144,7 @@ public:
     void CreateChanInfoMes ( const CChannelCoreInfo ChanInfo );
     void CreateReqChanInfoMes();
     void CreateChatTextMes ( const QString strChatText );
+    void CreateTicketMes ( const QString strTicket ); // jamony 1119: one-time admission ticket
     void CreateNetwTranspPropsMes ( const CNetworkTransportProps& NetTrProps );
     void CreateReqNetwTranspPropsMes();
     void CreateReqSplitMessSupportMes();
@@ -278,6 +280,7 @@ protected:
     bool EvaluateChanInfoMes ( const CVector<uint8_t>& vecData );
     bool EvaluateReqChanInfoMes();
     bool EvaluateChatTextMes ( const CVector<uint8_t>& vecData );
+    bool EvaluateTicketMes ( const CVector<uint8_t>& vecData ); // jamony 1119: one-time admission ticket
     bool EvaluateNetwTranspPropsMes ( const CVector<uint8_t>& vecData );
     bool EvaluateReqNetwTranspPropsMes();
     bool EvaluateReqSplitMessSupportMes();
@@ -342,6 +345,7 @@ signals:
     void ChangeChanInfo ( CChannelCoreInfo ChanInfo );
     void ReqChanInfo();
     void ChatTextReceived ( QString strChatText );
+    void TicketReceived ( QString strTicket ); // jamony 1119: admission ticket presented by client
     void NetTranspPropsReceived ( CNetworkTransportProps NetworkTransportProps );
     void ReqNetTranspProps();
     void ReqSplitMessSupport();

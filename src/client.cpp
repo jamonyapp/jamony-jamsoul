@@ -345,6 +345,13 @@ void CClient::OnNewConnection()
     // connected clients list
     Channel.SetRemoteInfo ( ChannelInfo );
 
+    // jamony 1119: 一次性入场票——紧跟 CHANNEL_INFOS 呈票(同流相邻包)。旧服务器对未知
+    // ID37 无 case 即无视+无条件 ACK,零伤零重发风暴;无票(空串)照连,服务端仲裁。
+    if ( !strTicket.isEmpty() )
+    {
+        Channel.CreateTicketMes ( strTicket );
+    }
+
     // We have to send a connected clients list request since it can happen
     // that we just had connected to the server and then disconnected but
     // the server still thinks that we are connected (the server is still

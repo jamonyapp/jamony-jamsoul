@@ -45,6 +45,7 @@
 \******************************************************************************/
 
 #include "server.h"
+#include <QMessageAuthenticationCode> // jamony 1119: 入场票 HMAC-SHA256 验签
 
 // CServer implementation ******************************************************
 CServer::CServer ( const int          iNewMaxNumChan,
@@ -92,6 +93,11 @@ CServer::CServer ( const int          iNewMaxNumChan,
     bEnableIPv6 ( bNEnableIPv6 ),
     eLicenceType ( eNLicenceType ),
     bDisconnectAllClientsOnQuit ( bNDisconnectAllClientsOnQuit ),
+    // jamony 1119: 一次性入场票(env 三级继承链自动流入:api/.env→server.js→manage-jamsoul→本进程)
+    strTicketSecret ( qEnvironmentVariable ( "JAMONY_TICKET_SECRET", "" ) ),
+    bTicketEnforce ( qEnvironmentVariable ( "JAMONY_TICKET_ENFORCE", "0" ) == QString ( "1" ) ),
+    iTicketServerPort ( iPortNumber ),
+    TicketSweepTimer ( this ),
     pSignalHandler ( CSignalHandler::getSingletonP() )
 {
     int iOpusError;
@@ -312,6 +318,22 @@ CServer::CServer ( const int          iNewMaxNumChan,
 
     QObject::connect ( pSignalHandler, &CSignalHandler::HandledSignal, this, &CServer::OnHandledSignal );
 
+    // jamony 1119: 一次性入场票状态初始化(槽位复用防吃旧豁免由 OnNewConnection 重置兜底)
+    vecbTicketOk.Init ( iMaxNumChannels, false );
+    veciTicketDeadline.Init ( iMaxNumChannels, 0 );
+
+    // 强制档才起 5s 巡查;观察档零成本(老壳无票连接是常态,不记日志不扰)
+    if ( bTicketEnforce && !strTicketSecret.isEmpty() )
+    {
+        QObject::connect ( &TicketSweepTimer, &QTimer::timeout, this, &CServer::OnTicketSweep );
+        TicketSweepTimer.start ( 5000 );
+        qInfo() << qUtf8Printable ( QString ( "[jamony-ticket] enforce mode armed (sweep 5s, grace 10s)" ) );
+    }
+    else if ( !strTicketSecret.isEmpty() )
+    {
+        qInfo() << qUtf8Printable ( QString ( "[jamony-ticket] observe mode (secret configured, no enforcement)" ) );
+    }
+
     connectChannelSignalsToServerSlots<MAX_NUM_CHANNELS>();
 
     // start the socket (it is important to start the socket after all
@@ -334,6 +356,8 @@ inline void CServer::connectChannelSignalsToServerSlots()
 
     void ( CServer::*pOnServerAutoSockBufSizeChangeCh ) ( int ) = &CServerSlots<slotId>::OnServerAutoSockBufSizeChangeCh;
 
+    void ( CServer::*pOnTicketReceivedCh ) ( QString ) = &CServerSlots<slotId>::OnTicketReceivedCh; // jamony 1119
+
     // send message
     QObject::connect ( &vecChannels[iCurChanID], &CChannel::MessReadyForSending, this, pOnSendProtMessCh );
 
@@ -351,6 +375,9 @@ inline void CServer::connectChannelSignalsToServerSlots()
 
     // auto socket buffer size change
     QObject::connect ( &vecChannels[iCurChanID], &CChannel::ServerAutoSockBufSizeChange, this, pOnServerAutoSockBufSizeChangeCh );
+
+    // jamony 1119: 一次性入场票上抛(验签在 CServer::OnTicketReceived)
+    QObject::connect ( &vecChannels[iCurChanID], &CChannel::TicketReceived, this, pOnTicketReceivedCh );
 
     connectChannelSignalsToServerSlots<slotId - 1>();
 }
@@ -391,6 +418,10 @@ void CServer::SendProtMessage ( int iChID, CVector<uint8_t> vecMessage )
 void CServer::OnNewConnection ( int iChID, int iTotChans, CHostAddress RecHostAddr )
 {
     QMutexLocker locker ( &Mutex );
+
+    // jamony 1119: 新连接重置验票槽位(防频道复用吃旧豁免/旧宽限窗)
+    vecbTicketOk[iChID]     = false;
+    veciTicketDeadline[iChID] = 0;
 
     // inform the client about its own ID at the server (note that this
     // must be the first message to be sent for a new connection)
@@ -470,6 +501,211 @@ void CServer::OnNewConnection ( int iChID, int iTotChans, CHostAddress RecHostAd
 
     // logging of new connected channel
     Logging.AddNewConnection ( RecHostAddr.InetAddr, iTotChans );
+}
+
+// jamony 1119: 一次性入场票验签 ------------------------------------------------
+// 票面: uid:port:nickname:role:exp:hexsig (api 铸造,HMAC-SHA256 over payload)
+// 校验序: 环回豁免→签名→端口→过期→重放→昵称;全过=记账消费+免踢
+// role 槽位第一天只随票透传不参与裁决(未来付费/分层权益走此位)
+void CServer::OnTicketReceived ( int iChanID, const QString& strTicket )
+{
+    // 未配密钥=功能整体旁路(等同 119 行为,零日志零开销)
+    if ( strTicketSecret.isEmpty() )
+    {
+        return;
+    }
+
+    // ⚠️ 此处绝不加 QMutexLocker(&Mutex)——调用链 OnProtocolMessageReceived(持 Mutex)
+    // →PutProtocolData→ParseMessageBody→本函数=同线程重入,再加锁=死锁冻死整个服务器(1119 E2E 实锤判例)
+    if ( ( iChanID < 0 ) || ( static_cast<int> ( iMaxNumChannels ) <= iChanID ) )
+    {
+        return;
+    }
+
+    // 环回豁免:本机 ghost/鼓机走 127.0.0.1 连入,外网无法伪造环回源地址
+    if ( vecChannels[iChanID].GetAddress().InetAddr.isLoopback() )
+    {
+        vecbTicketOk[iChanID] = true;
+        return;
+    }
+
+    // ---- 票面解析:左两冒号定 uid/port,最后一个冒号定签名;
+    // ---- 载荷内右两冒号定 exp/role,中段=昵称(可含冒号,双向锚定安全)
+    const QString strFullTicket = strTicket.trimmed();
+
+    const int iSigColon = strFullTicket.lastIndexOf ( QLatin1Char ( ':' ) );
+    if ( ( iSigColon < 0 ) || ( iSigColon + 1 >= strFullTicket.size() ) )
+    {
+        HandleTicketVerdict ( iChanID, false, "malformed-ticket" );
+        return;
+    }
+
+    const QString strPayload = strFullTicket.left ( iSigColon );
+    const QString strSigHex  = strFullTicket.mid ( iSigColon + 1 );
+
+    const int iExpColon = strPayload.lastIndexOf ( QLatin1Char ( ':' ) );
+    const int iRoleColon = ( iExpColon > 0 ) ? strPayload.lastIndexOf ( QLatin1Char ( ':' ), iExpColon - 1 ) : -1;
+    const int iPortColon = strPayload.indexOf ( QLatin1Char ( ':' ) );
+    const int iNickColon = ( iPortColon >= 0 ) ? strPayload.indexOf ( QLatin1Char ( ':' ), iPortColon + 1 ) : -1;
+
+    // 结构完备性:至少 5 个冒号(uid:port:nickname:role:exp + 签名分界)
+    if ( ( iPortColon < 0 ) || ( iNickColon < 0 ) || ( iRoleColon < 0 ) || ( iRoleColon <= iNickColon ) )
+    {
+        HandleTicketVerdict ( iChanID, false, "malformed-ticket" );
+        return;
+    }
+
+    const QString strUid      = strPayload.left ( iPortColon );
+    const QString strPort     = strPayload.mid ( iPortColon + 1, iNickColon - iPortColon - 1 );
+    const QString strNickname = strPayload.mid ( iNickColon + 1, iRoleColon - iNickColon - 1 );
+    const QString strRole     = strPayload.mid ( iRoleColon + 1, iExpColon - iRoleColon - 1 );
+    const QString strExp      = strPayload.mid ( iExpColon + 1 );
+
+    // ①签名(HMAC-SHA256 hex,64 字符,大小写不敏感)
+    if ( strSigHex.size() != 64 )
+    {
+        HandleTicketVerdict ( iChanID, false, "malformed-signature" );
+        return;
+    }
+
+    QMessageAuthenticationCode mac ( QCryptographicHash::Sha256, strTicketSecret.toUtf8() );
+    mac.addData ( strPayload.toUtf8() );
+    const QString strExpectedSig = QString::fromLatin1 ( mac.result().toHex() );
+
+    if ( QString::compare ( strSigHex, strExpectedSig, Qt::CaseInsensitive ) != 0 )
+    {
+        HandleTicketVerdict ( iChanID, false, "bad-signature" );
+        return;
+    }
+
+    // ②端口(票绑本房间进程)
+    bool bPortOk = false;
+    const qint64 iTicketPort = strPort.toLongLong ( &bPortOk );
+
+    if ( !bPortOk || ( iTicketPort != static_cast<qint64> ( iTicketServerPort ) ) )
+    {
+        HandleTicketVerdict ( iChanID, false, "port-mismatch" );
+        return;
+    }
+
+    // ③过期(60s 票窗;api 与本进程同机时钟,无漂移)
+    bool bExpOk   = false;
+    const qint64 iNow = QDateTime::currentSecsSinceEpoch();
+    const qint64 iExp  = strExp.toLongLong ( &bExpOk );
+
+    if ( !bExpOk || ( iNow > iExp ) )
+    {
+        HandleTicketVerdict ( iChanID, false, "expired" );
+        return;
+    }
+
+    // ④重放(已用票表:票绝对一次性——明文 UDP 下防抓包重放白嫖)
+    if ( hashUsedTickets.contains ( strFullTicket ) )
+    {
+        HandleTicketVerdict ( iChanID, false, "replay" );
+        return;
+    }
+
+    // ⑤昵称(客户端 CHANNEL_INFOS 先于票到达;频道名未到=刚出生毫秒级窗口,容忍先过——
+    // 无 ChanInfo 的连接配不出音频解码,不构成匿名通道;正常流名字必在,转借票当场现形)
+    const QString strChanName = vecChannels[iChanID].GetChanInfo().strName;
+
+    if ( !strChanName.isEmpty() && ( strChanName != strNickname ) )
+    {
+        HandleTicketVerdict ( iChanID, false, "name-mismatch" );
+        return;
+    }
+
+    // 全过:消费(记账进已用表)+免踢
+    hashUsedTickets.insert ( strFullTicket, iExp );
+
+    // 惰性淘汰过期票(表内常驻≤一个票窗,规模=分钟级铸票量)
+    QHash<QString, qint64>::iterator it = hashUsedTickets.begin();
+    while ( it != hashUsedTickets.end() )
+    {
+        if ( it.value() < iNow )
+        {
+            it = hashUsedTickets.erase ( it );
+        }
+        else
+        {
+            ++it;
+        }
+    }
+
+    vecbTicketOk[iChanID] = true;
+
+    qInfo() << qUtf8Printable ( QString ( "[jamony-ticket] ACCEPT ch=%1 uid=%2 nick=%3 role=%4" )
+                                    .arg ( iChanID )
+                                    .arg ( strUid, strNickname, strRole ) );
+}
+
+// jamony 1119: 强制档巡查——无票连接 10s 宽限到期即踢(仅 ENFORCE 且配密钥时定时器在跑)
+void CServer::OnTicketSweep()
+{
+    QMutexLocker locker ( &Mutex );
+
+    const qint64 iNow = QDateTime::currentSecsSinceEpoch();
+
+    for ( int i = 0; i < iMaxNumChannels; i++ )
+    {
+        if ( !vecChannels[i].IsConnected() )
+        {
+            // 空槽清状态(下次连接从零开始)
+            vecbTicketOk[i]       = false;
+            veciTicketDeadline[i] = 0;
+            continue;
+        }
+
+        if ( vecbTicketOk[i] )
+        {
+            continue;
+        }
+
+        if ( vecChannels[i].GetAddress().InetAddr.isLoopback() )
+        {
+            vecbTicketOk[i] = true; // 环回豁免(鼓机/ghost)
+            continue;
+        }
+
+        if ( veciTicketDeadline[i] == 0 )
+        {
+            veciTicketDeadline[i] = iNow + 10; // 首见开 10s 宽限窗
+            continue;
+        }
+
+        if ( iNow > veciTicketDeadline[i] )
+        {
+            HandleTicketVerdict ( i, false, "no-ticket" ); // 宽限到期无票=踢
+        }
+    }
+}
+
+// jamony 1119: 验签裁决——强制档=REJECT 日志+踢;观察档=记账放行(灰度期老壳无票是常态)
+void CServer::HandleTicketVerdict ( const int iChanID, const bool bOk, const QString& strReason )
+{
+    if ( bOk )
+    {
+        return; // accept 由调用方打点,此处只管拒绝
+    }
+
+    const QString strFrom = vecChannels[iChanID].GetAddress().toString();
+
+    if ( bTicketEnforce )
+    {
+        qWarning() << qUtf8Printable ( QString ( "[jamony-ticket] REJECT %1 ch=%2 from=%3" ).arg ( strReason ).arg ( iChanID ).arg ( strFrom ) );
+
+        // 踢人双件套(同 OnCLDisconnection/OnAboutToQuit 先例):告知客户端+本端断开
+        ConnLessProtocol.CreateCLDisconnection ( vecChannels[iChanID].GetAddress() );
+        vecChannels[iChanID].Disconnect();
+    }
+    else
+    {
+        qWarning() << qUtf8Printable ( QString ( "[jamony-ticket] observe %1 ch=%2 from=%3 (allowed, observe mode)" )
+                                          .arg ( strReason )
+                                          .arg ( iChanID )
+                                          .arg ( strFrom ) );
+    }
 }
 
 void CServer::OnServerFull ( CHostAddress RecHostAddr )

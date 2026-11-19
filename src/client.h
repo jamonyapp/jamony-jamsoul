@@ -181,6 +181,10 @@ public:
 
     virtual ~CClient();
 
+    // jamony 1119: 一次性入场票(--ticket 传入;公共成员直赋免动构造签名,不入 ini,进程内即弃;
+    // OnNewConnection 握手期呈出。空=无票照连,由服务端观察/强制档仲裁)
+    QString strTicket;
+
     void Start();
     void Stop();
     bool IsRunning() { return Sound.IsRunning(); }
