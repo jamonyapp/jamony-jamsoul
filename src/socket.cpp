@@ -50,6 +50,7 @@
 #ifdef _WIN32
 #    include <winsock2.h>
 #    include <ws2tcpip.h>
+#    include <iphlpapi.h> // jamony 1121 P1 Win: GetAdaptersAddresses(FriendlyName→IfIndex;壳侧 libuv 同源对齐)
 #else
 #    include <arpa/inet.h>
 #endif
@@ -101,8 +102,62 @@ static void ApplyBindIfToSocket ( const int UdpSocket, const QString& strBindIfN
             qWarning() << "jamony --bind-if: IP_BOUND_IF failed with errno" << errno << ", continuing unbound";
         }
     }
+#elif defined( _WIN32 )
+    // jamony 1121 P1 Win: IP_UNICAST_IF 收网络序 DWORD 索引(=htonl(IfIndex);IPV6_UNICAST_IF 同构)。
+    // 名字→索引走 GetAdaptersAddresses 的 FriendlyName 匹配——壳侧 Node/libuv 的 os.networkInterfaces()
+    // 同样出自 FriendlyName,同源 API 天然对齐(零本地化雷)。一切失败=不绑降级(Mac 同款铁律)。
+    {
+        const ULONG ulFlags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+        ULONG       ulBufLen = 16 * 1024; // 常态 4-8KB;溢出则按实报尺寸重试一次
+        QByteArray  byteBuf ( static_cast<int> ( ulBufLen ), Qt::Uninitialized );
+
+        ULONG ulRet = GetAdaptersAddresses ( AF_UNSPEC,
+                                             ulFlags,
+                                             nullptr,
+                                             reinterpret_cast<PIP_ADAPTER_ADDRESSES> ( byteBuf.data() ),
+                                             &ulBufLen );
+
+        if ( ulRet == ERROR_BUFFER_OVERFLOW )
+        {
+            byteBuf.resize ( static_cast<int> ( ulBufLen ) );
+            ulRet = GetAdaptersAddresses ( AF_UNSPEC,
+                                           ulFlags,
+                                           nullptr,
+                                           reinterpret_cast<PIP_ADAPTER_ADDRESSES> ( byteBuf.data() ),
+                                           &ulBufLen );
+        }
+
+        if ( ulRet != NO_ERROR )
+        {
+            qWarning() << "jamony --bind-if: GetAdaptersAddresses failed with" << ulRet << ", continuing unbound";
+            return;
+        }
+
+        for ( PIP_ADAPTER_ADDRESSES pAdapter = reinterpret_cast<PIP_ADAPTER_ADDRESSES> ( byteBuf.data() );
+              pAdapter != nullptr;
+              pAdapter = pAdapter->Next )
+        {
+            if ( pAdapter->FriendlyName &&
+                 strBindIfName == QString::fromWCharArray ( pAdapter->FriendlyName ) )
+            {
+                const DWORD dwOptValue = htonl ( bIsIPv6Socket ? pAdapter->Ipv6IfIndex : pAdapter->IfIndex );
+
+                if ( setsockopt ( UdpSocket,
+                                  bIsIPv6Socket ? IPPROTO_IPV6 : IPPROTO_IP,
+                                  bIsIPv6Socket ? IPV6_UNICAST_IF : IP_UNICAST_IF,
+                                  (const char*) &dwOptValue,
+                                  sizeof ( dwOptValue ) ) == SOCKET_ERROR )
+                {
+                    qWarning() << "jamony --bind-if: IP_UNICAST_IF failed with WSAGetLastError"
+                               << WSAGetLastError() << ", continuing unbound";
+                }
+                return; // 命中即走(成败一次到位,不重复扫)
+            }
+        }
+        qWarning() << "jamony --bind-if:" << strBindIfName << "is not a known interface, continuing unbound";
+    }
 #else
-    // Windows/Linux 随 Win 批实现(IP_UNICAST_IF 收 htonl(索引),已记账);当前平台不绑
+    // Linux 等:暂不绑(随需再议)
     Q_UNUSED ( UdpSocket )
     Q_UNUSED ( bIsIPv6Socket )
     qWarning() << "jamony --bind-if: not implemented on this platform, continuing unbound";

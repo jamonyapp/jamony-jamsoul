@@ -99,14 +99,16 @@ win32 {
             -luser32 \
             -ladvapi32 \
             -lwinmm \
-            -lws2_32
+            -lws2_32 \
+            -liphlpapi # jamony 1121 P1 Win: GetAdaptersAddresses(--bind-if 名字→索引)
     } else {
         QMAKE_LFLAGS += /DYNAMICBASE:NO # fixes crash with libjack64.dll, see https://github.com/jamulussoftware/jamulus/issues/93
         LIBS += ole32.lib \
             user32.lib \
             advapi32.lib \
             winmm.lib \
-            ws2_32.lib
+            ws2_32.lib \
+            iphlpapi.lib # jamony 1121 P1 Win: GetAdaptersAddresses(--bind-if 名字→索引)
         greaterThan(QT_MAJOR_VERSION, 5) {
             # Qt5 had a special qtmain library which took care of forwarding the MSVC default WinMain() entrypoint to
             # the platform-agnostic main().
