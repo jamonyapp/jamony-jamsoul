@@ -1,1 +1,49 @@
+#pragma code_page(65001)
 IDI_MAINICON            ICON    DISCARDABLE     "win-mainicon.ico"
+
+// jamony 1129: exe version info (Task Manager / file properties).
+// Version numbers come from the build script via environment variable JAMSOUL_VERSION
+// (build-jamsoul-local.bat reads jamony/electron/package.json) -> Jamulus.pro -> DEFINES.
+// If not provided, falls back to 0.0.0.
+#ifndef JAMSOUL_VER_MAJ
+#define JAMSOUL_VER_MAJ 0
+#define JAMSOUL_VER_MIN 0
+#define JAMSOUL_VER_BLD 0
+#endif
+#define JSTR_(x) #x
+#define JSTR(x) JSTR_(x)
+
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     JAMSOUL_VER_MAJ,JAMSOUL_VER_MIN,JAMSOUL_VER_BLD,0
+PRODUCTVERSION  JAMSOUL_VER_MAJ,JAMSOUL_VER_MIN,JAMSOUL_VER_BLD,0
+FILEFLAGSMASK   0x3fL
+#ifdef _DEBUG
+FILEFLAGS       VS_FF_DEBUG
+#else
+FILEFLAGS       0x0L
+#endif
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "jamony·即鸣"
+            VALUE "FileDescription", "jamsoul"
+            VALUE "FileVersion", JSTR(JAMSOUL_VER_MAJ) "." JSTR(JAMSOUL_VER_MIN) "." JSTR(JAMSOUL_VER_BLD)
+            VALUE "InternalName", "jamsoul"
+            VALUE "OriginalFilename", "jamsoul.exe"
+            VALUE "ProductName", "jamsoul"
+            VALUE "LegalCopyright", "Copyright © 2026 jamony·即鸣"
+            VALUE "ProductVersion", JSTR(JAMSOUL_VER_MAJ) "." JSTR(JAMSOUL_VER_MIN) "." JSTR(JAMSOUL_VER_BLD)
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END

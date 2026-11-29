@@ -13,7 +13,7 @@ JamonyFxHeader::JamonyFxHeader ( QWidget* parent ) : QWidget ( parent )
 {
     setAttribute ( Qt::WA_OpaquePaintEvent, false );
     setSizePolicy ( QSizePolicy::Preferred, QSizePolicy::Fixed );
-    m_logo.load ( ":/png/main/res/fronticon.png" );
+    m_logo.load ( ":/png/main/res/fxracklogo.png" ); // 效果器栏标题专用:沿用原来的黑底 logo(欢哥 1130:这里保持不变),不跟窗口图标一起换紫底
     if ( !m_logo.isNull() )
     {
         m_logo = m_logo.scaledToHeight ( 32, Qt::SmoothTransformation );
@@ -46,8 +46,8 @@ void JamonyFxHeader::paintEvent ( QPaintEvent* )
     // 文字 "jamony FX RACK"
     QFont f = p.font();
     f.setBold ( true );
-    f.setPointSize ( 13 );
-    f.setLetterSpacing ( QFont::AbsoluteSpacing, 1.6 );
+    f.setPointSize ( 11 ); // jamony 11-30: 13→11、字距 1.6→1.2 (欢哥选方案 B):A 栏写死 272 后,微软雅黑下文字宽 167px 而文字起点到彩条只有 159px,「K」会压到第一条彩条;改后空 18px
+    f.setLetterSpacing ( QFont::AbsoluteSpacing, 1.2 );
     p.setFont ( f );
     p.setPen ( QColor ( "#ffffff" ) );
     p.drawText ( QRectF ( x, r.top(), 220, r.height() ), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral ( "jamony FX RACK" ) );

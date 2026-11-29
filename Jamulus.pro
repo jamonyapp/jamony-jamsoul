@@ -93,6 +93,15 @@ win32 {
     DEFINES -= UNICODE # fixes issue with ASIO SDK (asiolist.cpp is not unicode compatible)
     DEFINES += NOMINMAX # solves a compiler error in qdatetime.h (Qt5)
     RC_FILE = src/res/win-mainicon.rc
+    # jamony 1129: exe version info follows jamony's version. The build script sets the environment
+    # variable JAMSOUL_VERSION (e.g. 3.2.3, read from jamony/electron/package.json); it is split into
+    # numeric macros for win-mainicon.rc. Unset = 0.0.0. The upstream VERSION above is Jamulus's own
+    # number and is left untouched.
+    JAMSOUL_VER = $$(JAMSOUL_VERSION)
+    isEmpty(JAMSOUL_VER): JAMSOUL_VER = 0.0.0
+    DEFINES += JAMSOUL_VER_MAJ=$$section(JAMSOUL_VER, ".", 0, 0) \
+        JAMSOUL_VER_MIN=$$section(JAMSOUL_VER, ".", 1, 1) \
+        JAMSOUL_VER_BLD=$$section(JAMSOUL_VER, ".", 2, 2)
     mingw* {
         DEFINES += _WIN32_WINNT=0x0600 # solves missing inet_pton in CSocket::SendPacket
         LIBS += -lole32 \

@@ -88,6 +88,7 @@
     </qresource>
     <qresource prefix="/png/main">
         <file>res/fronticon.png</file>
+        <file>res/fxracklogo.png</file>
         <file>res/fronticonserver.png</file>
         <file>res/servertrayiconactive.png</file>
         <file>res/servertrayiconinactive.png</file>
