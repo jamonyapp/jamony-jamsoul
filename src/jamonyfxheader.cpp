@@ -46,8 +46,13 @@ void JamonyFxHeader::paintEvent ( QPaintEvent* )
     // 文字 "jamony FX RACK"
     QFont f = p.font();
     f.setBold ( true );
+#ifdef Q_OS_WIN
     f.setPointSize ( 11 ); // jamony 11-30: 13→11、字距 1.6→1.2 (欢哥选方案 B):A 栏写死 272 后,微软雅黑下文字宽 167px 而文字起点到彩条只有 159px,「K」会压到第一条彩条;改后空 18px
     f.setLetterSpacing ( QFont::AbsoluteSpacing, 1.2 );
+#else
+    f.setPointSize ( 13 ); // 1202 欢哥令:Mac 字号不动(PingFang 无微软雅黑压条问题,维持原观感)
+    f.setLetterSpacing ( QFont::AbsoluteSpacing, 1.6 );
+#endif
     p.setFont ( f );
     p.setPen ( QColor ( "#ffffff" ) );
     p.drawText ( QRectF ( x, r.top(), 220, r.height() ), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral ( "jamony FX RACK" ) );
