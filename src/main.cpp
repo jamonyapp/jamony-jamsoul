@@ -1003,6 +1003,44 @@ int main ( int argc, char** argv )
     }
 #endif
 
+    // jamony 1202: 非 ASCII 参数改走环境变量(壳双写 argv+env,此处 env 优先,argv 为回退)。
+    // 病根:区域代码页(GBK 等)机器上,CRT 把宽字符命令行按 ACP 窄化,而本进程把 argv 当
+    // UTF-8 解读——昵称等非 ASCII 被绞碎→票面变形→门口验票按假票静默零回应→C 区零分轨
+    // (案:1202 朋友 Win,session-1202-friend-udp-case,字节级三重实证)。
+    // env 块经 CreateProcessW 全程 UTF-16 无损;Win 下直读宽字节绕开一切代码页行为,
+    // POSIX env 本就 UTF-8。env 未设=与旧版行为逐字节相同(新旧壳/jamsoul 混搭不崩)。
+    {
+#if defined ( _WIN32 )
+        auto readEnvW = [] ( const wchar_t* wName ) {
+            wchar_t wBuf[1024];
+            const DWORD nLen = GetEnvironmentVariableW ( wName, wBuf, 1024 );
+            return ( nLen > 0 && nLen < 1024 ) ? QString::fromWCharArray ( wBuf, static_cast<int> ( nLen ) ) : QString();
+        };
+        const QString strEnvTicket     = readEnvW ( L"JAMONY_TICKET" );
+        const QString strEnvClientName = readEnvW ( L"JAMONY_CLIENTNAME" );
+        const QString strEnvBindIf     = readEnvW ( L"JAMONY_BIND_IF" );
+#else
+        const QString strEnvTicket     = qEnvironmentVariable ( "JAMONY_TICKET" );
+        const QString strEnvClientName = qEnvironmentVariable ( "JAMONY_CLIENTNAME" );
+        const QString strEnvBindIf     = qEnvironmentVariable ( "JAMONY_BIND_IF" );
+#endif
+        if ( !strEnvTicket.isEmpty() )
+        {
+            strTicket = strEnvTicket;
+            qInfo() << qUtf8Printable ( QString ( "- admission ticket present (env): %1 bytes" ).arg ( strTicket.toUtf8().size() ) );
+        }
+        if ( !strEnvClientName.isEmpty() )
+        {
+            strClientName = strEnvClientName;
+            qInfo() << qUtf8Printable ( QString ( "- client name (env): %1" ).arg ( strClientName ) );
+        }
+        if ( !strEnvBindIf.isEmpty() )
+        {
+            strClientBindIfName = strEnvBindIf;
+            qInfo() << qUtf8Printable ( QString ( "- bind client socket to interface (env): %1" ).arg ( strClientBindIfName ) );
+        }
+    }
+
     try
     {
 #ifndef SERVER_ONLY
