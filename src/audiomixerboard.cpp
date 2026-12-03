@@ -1149,7 +1149,10 @@ CAudioMixerBoard::CAudioMixerBoard ( QWidget* parent ) :
     pScrollArea->setWidget ( pMixerWidget );
     pScrollArea->setWidgetResizable ( true ); // make sure it fills the entire scroll area
     pScrollArea->setFrameShape ( QFrame::NoFrame );
-    pScrollArea->setHorizontalScrollBarPolicy ( Qt::ScrollBarAsNeeded ); // jamony 08-17: AsNeeded —— 装不下自动出现, 装下自动消失(与 ChangeFaderOrder 一致)
+    pScrollArea->setHorizontalScrollBarPolicy ( Qt::ScrollBarAsNeeded ); // jamony 08-17: AsNeeded —— 装不下自动出现, 装下自动消失
+    // jamony 1203: 板最小宽(=2轨: 自己+jamony-looper 完整显示)从 ChangeFaderOrder 迁来, 构造期无条件生效;
+    // 拖宽只喂 C 区, 多余宽度被板内网格尾部 Expanding spacer 吸收(分轨永远64宽, 空隙堆最右轨右侧)
+    setMinimumWidth ( 2 * 64 + 5 ); // 2轨128+间距5=133, 板净宽(砍18余量; 配 pMainLayout右margin 12→0)
     // jamony: 水平滚动条 styled(深色配 jamsoul)
     pScrollArea->horizontalScrollBar()->setStyleSheet(
         "QScrollBar:horizontal { background: transparent; height: 10px; border: none; margin: 0; }"
@@ -1420,25 +1423,9 @@ void CAudioMixerBoard::ChangeFaderOrder ( const EChSortType eChSortType )
         }
     }
 
-    // jamony 08-17: 拖拽逻辑照抄 jamulus 原版 —— A/B 栏写死, 拖宽只喂 C 区。
-    // MainMixerBoard 只设最小宽(=2轨: 自己+jamony-looper 保证完整显示), 不再 setFixedWidth 锁死、
-    // 不再随分轨数自动加宽窗口; 多余宽度全部被板内网格尾部 Expanding spacer 吸收(分轨永远64宽, 空隙堆最右轨右侧)。
-    // 窗口最小宽 = 左356 + 2轨最小板宽(133), 用户不可拖窄; 程序启动后不再自动改窗口宽度(宽度归用户拖拽管)。
-    const int iMixerMinWidth = 2 * 64 + 5; // 08-17 二轮: 2轨128 + 间距5 = 133, 板净宽(砍18余量; 配 pMainLayout右margin 12→0)
-    setMinimumWidth ( iMixerMinWidth );
-    // jamony 08-17: 水平滚动条 AsNeeded —— 视口装不下分轨自动出现, 刚好装下自动消失(拖宽看全部分轨场景)
-    pScrollArea->setHorizontalScrollBarPolicy ( Qt::ScrollBarAsNeeded );
-    // jamony 08-17: 默认宽=最小宽(2轨), 首次调用一次性设定(启动场景); 之后永不 resize(窗口宽度归用户拖拽管, 人进人出不碰)
-    if ( QWidget* pw = window() )
-    {
-        const int iMinWinWidth = 356 + iMixerMinWidth; // 356 = 左12 + A栏272 + 间距5 + B栏38 + 间距5 + BC线 + vl5右12 (hbox右margin已改0, 原359); 2轨窗口489, looper右距窗口右框=12与左镜像
-        pw->setMinimumWidth ( iMinWinWidth );          // 锁死: 不可向左拖窄
-        if ( !bDefaultWidthApplied )
-        {
-            bDefaultWidthApplied = true;
-            pw->resize ( iMinWinWidth, pw->height() ); // .ui 初始 511 → 拉到最小宽 489, 保证默认态=最小态=2轨完整
-        }
-    }
+    // jamony 1203: 宽度治理(板最小宽/窗口最小宽/默认宽)已迁至构造期无条件生效 ——
+    // 原住此处导致裸跑(未连房、排序函数不触发)时锁缺席, B/C 压进 A 区底下(布局塌方案)。
+    // 现居: CAudioMixerBoard 构造(板最小宽) + CClientDlg 构造(窗口锁与默认宽/窄档保险)。
 }
 
 void CAudioMixerBoard::UpdateTitle()

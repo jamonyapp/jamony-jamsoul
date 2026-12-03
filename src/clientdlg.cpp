@@ -881,11 +881,25 @@ CClientDlg::CClientDlg ( CClient*         pNCliP,
     // pMenu->addMenu ( pFileMenu/pEditMenu/pViewMenu/pSettingsMenu );
     // layout()->setMenuBar ( pMenu );
 
+    // jamony 1203: 窗口最小宽锁从 ChangeFaderOrder 迁来, 构造期无条件生效 —— 裸跑(未连房)不再锁缺席;
+    // 489 = 左356(左12+A栏272+间距5+B栏38+间距5+BC线+vl5右12) + 板最小宽133, 用户不可拖窄
+    setMinimumWidth ( 356 + 2 * 64 + 5 );
+
     // Window positions --------------------------------------------------------
     // main window
     if ( !pSettings->vecWindowPosMain.isEmpty() && !pSettings->vecWindowPosMain.isNull() )
     {
         restoreGeometry ( pSettings->vecWindowPosMain );
+        // jamony 1203: 史前窄档保险 —— 无锁年代可能存下 <489 的宽度, 夹回最小宽防布局塌方
+        if ( width() < minimumWidth() )
+        {
+            resize ( minimumWidth(), height() );
+        }
+    }
+    else
+    {
+        // jamony 1203: 无档案默认=最小宽(2轨完整, 原 .ui 511 停用); 裸跑/壳调起两路径一致
+        resize ( minimumWidth(), height() );
     }
 
     // settings window
