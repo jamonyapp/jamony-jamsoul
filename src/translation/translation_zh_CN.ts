@@ -1007,7 +1007,7 @@ We muted your channel and activated &apos;Mute Myself&apos;. Please solve the fe
     <message>
         <location filename="../clientdlgbase.ui" line="587"/>
         <source>Set up your audio, connect to a server and start jamming!</source>
-        <translation>配置您的音频，连接到服务器然后开始合奏吧！</translation>
+        <translation>请通过 jamony 调用。</translation>
     </message>
     <message>
         <location filename="../clientdlgbase.ui" line="609"/>

@@ -98,6 +98,13 @@ CClientDlg::CClientDlg ( CClient*         pNCliP,
     // jamony: A 栏 spacing 统一 5 (欢哥 08-10: A栏所有纵向间距=5px; 与 m_pRackLayout 效果器间距一致, 等距)
     verticalLayout_3->setSpacing ( 5 );
 
+    // jamony 1204: 未连接提示标签换行 —— 单行 sizeHint ~276px, 裸跑(未连房)时可见,
+    // 把 C 区最小宽顶爆(总需求 ~602 > 窗口可用 465) → Qt「装不下」态压扁 A/B/C = 重叠塌方
+    // (壳调起连房后此标签 hide, 故从未显形)。换行后宽度需求归零, 两路径布局一致。
+    lblConnectToServer->setWordWrap ( true );
+    lblConnectToServer->setStyleSheet ( "color: #FF5C5C;" ); // jamony 1204: 品牌红(与 dialog.tsx danger/退出弹窗叹号同色, 欢哥定)
+    verticalLayout_2->setContentsMargins ( 0, 5, 0, 0 );     // jamony 1204: 字条下让 5px, 避让悬浮 butAutoAdjust(dump 实测压字条上沿 3px)
+
     // jamony: 效果器滚动区 (7 Pedal; 标题卡/pingWrap/butAutoAdjust 固定不滚动)
     m_pRackScroll = new QScrollArea ( this );
     m_pRackScroll->setWidgetResizable ( true );
@@ -1302,6 +1309,18 @@ void CClientDlg::showEvent ( QShowEvent* Event )
             }
             s << "=== end ===\n";
             s.flush();
+        }
+    } );
+
+    // jamony 1204: 冷启动布局塌方根治 —— A 区真身(JamonyFxHeader+FX 滚动区, min 宽钉死 272)在
+    // 初始布局分配后才定型, 首次分赃未按其最小宽重算 → B/C 被塞进 A 区溢出区底下(重叠)。
+    // 壳路径因 JAMONY_BOUNDS 的 move/resize 天然触发重排而幸免; 裸跑无人 resize, 错误分配冻住。
+    // 对策: 首帧后强制失效+重排一次, 两路径一致(重排幂等, 重复 show 无副作用)。
+    QTimer::singleShot ( 0, this, [this]() {
+        if ( layout() )
+        {
+            layout()->invalidate();
+            layout()->activate();
         }
     } );
 }
