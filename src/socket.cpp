@@ -84,7 +84,7 @@ static void ApplyBindIfToSocket ( const int UdpSocket, const QString& strBindIfN
 
     if ( iIfIndex == 0 )
     {
-        qWarning() << "jamony --bind-if:" << strBindIfName << "is not a known interface, continuing unbound";
+        qWarning() << "jamsoul --bind-if:" << strBindIfName << "is not a known interface, continuing unbound";
         return;
     }
 
@@ -92,14 +92,14 @@ static void ApplyBindIfToSocket ( const int UdpSocket, const QString& strBindIfN
     {
         if ( setsockopt ( UdpSocket, IPPROTO_IPV6, IPV6_BOUND_IF, (const char*) &iIfIndex, sizeof ( iIfIndex ) ) == -1 )
         {
-            qWarning() << "jamony --bind-if: IPV6_BOUND_IF failed with errno" << errno << ", continuing unbound";
+            qWarning() << "jamsoul --bind-if: IPV6_BOUND_IF failed with errno" << errno << ", continuing unbound";
         }
     }
     else
     {
         if ( setsockopt ( UdpSocket, IPPROTO_IP, IP_BOUND_IF, (const char*) &iIfIndex, sizeof ( iIfIndex ) ) == -1 )
         {
-            qWarning() << "jamony --bind-if: IP_BOUND_IF failed with errno" << errno << ", continuing unbound";
+            qWarning() << "jamsoul --bind-if: IP_BOUND_IF failed with errno" << errno << ", continuing unbound";
         }
     }
 #elif defined( _WIN32 )
@@ -129,7 +129,7 @@ static void ApplyBindIfToSocket ( const int UdpSocket, const QString& strBindIfN
 
         if ( ulRet != NO_ERROR )
         {
-            qWarning() << "jamony --bind-if: GetAdaptersAddresses failed with" << ulRet << ", continuing unbound";
+            qWarning() << "jamsoul --bind-if: GetAdaptersAddresses failed with" << ulRet << ", continuing unbound";
             return;
         }
 
@@ -148,19 +148,19 @@ static void ApplyBindIfToSocket ( const int UdpSocket, const QString& strBindIfN
                                   (const char*) &dwOptValue,
                                   sizeof ( dwOptValue ) ) == SOCKET_ERROR )
                 {
-                    qWarning() << "jamony --bind-if: IP_UNICAST_IF failed with WSAGetLastError"
+                    qWarning() << "jamsoul --bind-if: IP_UNICAST_IF failed with WSAGetLastError"
                                << WSAGetLastError() << ", continuing unbound";
                 }
                 return; // 命中即走(成败一次到位,不重复扫)
             }
         }
-        qWarning() << "jamony --bind-if:" << strBindIfName << "is not a known interface, continuing unbound";
+        qWarning() << "jamsoul --bind-if:" << strBindIfName << "is not a known interface, continuing unbound";
     }
 #else
     // Linux 等:暂不绑(随需再议)
     Q_UNUSED ( UdpSocket )
     Q_UNUSED ( bIsIPv6Socket )
-    qWarning() << "jamony --bind-if: not implemented on this platform, continuing unbound";
+    qWarning() << "jamsoul --bind-if: not implemented on this platform, continuing unbound";
 #endif
 }
 

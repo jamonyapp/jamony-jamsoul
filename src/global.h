@@ -88,7 +88,7 @@ LED bar:      lbr
 // version and application name (use version from qt prject file)
 #undef VERSION
 #define VERSION  GetDisplayVersion ( APP_VERSION )
-#define APP_NAME "jamony"
+#define APP_NAME "jamsoul"
 
 // Windows registry key name of auto run entry for the server
 // jamony 10-02: 品牌清理,去 jamulus 字样(原 "Jamulus server")
