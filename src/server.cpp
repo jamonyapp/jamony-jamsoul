@@ -1191,6 +1191,13 @@ void CServer::DecodeReceiveData ( const int iChanCnt, const int iNumClients )
     else
     {
         CurOpusDecoder = nullptr;
+
+        // no codec yet (e.g. a new client in a reused channel): nothing writes these slot-indexed
+        // buffers, and they still hold the audio last decoded at this position in the
+        // connected-channel list — clear so a reused slot does not inherit the previous
+        // client's audio into recording/mixing (upstream 090cc444+04869847, fixes #3901)
+        vecvecsData[iChanCnt].Reset ( 0 );
+        vecvecsData2[iChanCnt].Reset ( 0 );
     }
 
     // get gains of all connected channels
@@ -1241,6 +1248,13 @@ void CServer::DecodeReceiveData ( const int iChanCnt, const int iNumClients )
                 {
                     emit ClientDisconnected ( iCurChanID ); // TODO do this outside the mutex lock?
                 }
+
+                // the decoders belong to the channel, not the client: drop this client's decoder
+                // state before the next client in this channel is decoded (upstream 090cc444, #3901)
+                opus_custom_decoder_ctl ( OpusDecoderMono[iCurChanID], OPUS_RESET_STATE );
+                opus_custom_decoder_ctl ( OpusDecoderStereo[iCurChanID], OPUS_RESET_STATE );
+                opus_custom_decoder_ctl ( Opus64DecoderMono[iCurChanID], OPUS_RESET_STATE );
+                opus_custom_decoder_ctl ( Opus64DecoderStereo[iCurChanID], OPUS_RESET_STATE );
 
                 FreeChannel ( iCurChanID ); // note that the channel is now not in use
 
