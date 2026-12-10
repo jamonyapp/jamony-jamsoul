@@ -1,0 +1,31 @@
+# 1211 · jamsoul headless(Linux 服务器 daemon)专用构建
+# 背景: 录音串音修复(71e9321b)部署——生产 daemon 动态链接服务器系统 Qt6(历史上在 ECS 本机编译),
+# 但 2C4G 编译=死机风险(欢哥禁令)→ 移交 GitHub Actions 免费 runner。
+# 产物: 裸 headless 二进制(动态链接 Ubuntu 系统 Qt6, 与生产 /lib/x86_64-linux-gnu 形态一致)。
+# 触发: 手动(workflow_dispatch)——不绑 push, 三端同步口令后随时可跑。
+# 部署形态参考: 生产 /usr/bin/jamsoul-headless 替换式(历史备份 jamsoul-headless.bak-* 同目录)。
+name: build-headless
+on:
+  workflow_dispatch:
+
+jobs:
+  headless:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qt6-base-dev g++ make libjack-jackd2-dev
+
+      - name: Build headless
+        run: |
+          qmake6 Jamulus.pro "CONFIG+=headless"
+          make -j"$(nproc)" 2>&1 | tail -5
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jamsoul-headless
+          path: jamulus*
