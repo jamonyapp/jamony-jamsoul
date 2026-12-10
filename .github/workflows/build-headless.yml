@@ -10,7 +10,9 @@ on:
 
 jobs:
   headless:
-    runs-on: ubuntu-latest
+    # ⭐钉 ubuntu-24.04=与生产ECS同代(1210实弹:ubuntu-latest=25.x的glibc2.43/Qt6.10动态库
+    # 在24.04生产上GLIBC_2.43/Qt_6.43两处not found, 动态二进制向下不兼容; 回滚教训)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
