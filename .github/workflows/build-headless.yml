@@ -17,7 +17,7 @@ jobs:
       - name: Install build deps
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq qt6-base-dev g++ make libjack-jackd2-dev
+          sudo apt-get install -y -qq qt6-base-dev qt6-l10n-tools g++ make libjack-jackd2-dev
 
       - name: Build headless
         run: |
