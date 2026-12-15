@@ -96,7 +96,7 @@ class CJamClient : public QObject
     Q_OBJECT
 
 public:
-    CJamClient ( const qint64 frame, const int numChannels, const QString name, const CHostAddress& address, const QDir recordBaseDir );
+    CJamClient ( const qint64 frame, const int numChannels, const QString name, const CHostAddress& address, const QDir recordBaseDir, const int uid );
 
     void Frame ( const QString name, const CVector<int16_t>& pcm, int iServerFrameSizeSamples );
 
@@ -123,6 +123,7 @@ private:
     const uint16_t     numChannels;
     QString            name;
     const CHostAddress address;
+    const int          uid = 0; // 1215 录音归属:票面 uid(环回豁免的 ghost/鼓机=0),写进 WAV 文件名 -u<uid> 尾缀
 
     QString      filename;
     QFile*       wavFile;
@@ -144,7 +145,8 @@ public:
                  const CHostAddress     address,
                  const int              numAudioChannels,
                  const CVector<int16_t> data,
-                 int                    iServerFrameSizeSamples );
+                 int                    iServerFrameSizeSamples,
+                 const int              iUid );
 
     void End();
 
@@ -236,7 +238,7 @@ public slots:
     /**
      * @brief Handle a frame of data to process
      */
-    void OnFrame ( const int iChID, const QString name, const CHostAddress address, const int numAudioChannels, const CVector<int16_t> data );
+    void OnFrame ( const int iChID, const QString name, const CHostAddress address, const int numAudioChannels, const CVector<int16_t> data, const int iUid );
 };
 
 } // namespace recorder

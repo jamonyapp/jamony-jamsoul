@@ -92,7 +92,8 @@ signals:
                       const QString          stChName,
                       const CHostAddress     RecHostAddr,
                       const int              iNumAudChan,
-                      const CVector<int16_t> vecsData );
+                      const CVector<int16_t> vecsData,
+                      const int              iUid ); // 1215 录音归属:票面 uid 随帧穿层
 };
 
 } // namespace recorder

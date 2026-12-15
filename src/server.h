@@ -344,6 +344,8 @@ protected:
     bool                   bTicketEnforce;        // env JAMONY_TICKET_ENFORCE=1:门口铁闸生效
     quint16                iTicketServerPort;     // 本服务器监听端口(票面端口比对;原构造参数不存成员,此处存下)
     CVector<QString>       vecstrTicketNick;      // 每频道票面昵称(门口记账;CHANNEL_INFOS 到达时纵深核对,不符请出)
+    CVector<int>           veciTicketUid;         // 每频道票面 uid(1215 录音归属:穿 AudioFrame → 文件名 -u<uid>;中文昵称被 TranslateChars
+                                                  // 碾成下划线同形,分轨归属只认 uid。环回豁免(ghost/鼓机)=0。槽位复用随 InitChannel 清零)
     QHash<QString, qint64> hashUsedTickets;       // 已用票→到期时刻(重放防护:票绝对一次性;TTL=票窗 60s,惰性淘汰)
     QHash<QString, QPair<int, qint64>> hashTicketStrikes; // 来源IP→(坏票记过数,冷却截止):3次坏票=冷却600s
 
@@ -360,7 +362,8 @@ signals:
                       const QString          stChName,
                       const CHostAddress     RecHostAddr,
                       const int              iNumAudChan,
-                      const CVector<int16_t> vecsData );
+                      const CVector<int16_t> vecsData,
+                      const int              iUid );
 
     void CLVersionAndOSReceived ( CHostAddress InetAddr, COSUtil::EOpSystemType eOSType, QString strVersion );
 

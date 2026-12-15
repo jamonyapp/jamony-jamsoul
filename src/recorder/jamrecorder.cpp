@@ -63,15 +63,19 @@ using namespace recorder;
  * Creates a file for the raw PCM data and sets up a QDataStream to which to write received frames.
  * The data is stored Little Endian.
  */
-CJamClient::CJamClient ( const qint64 frame, const int _numChannels, const QString name, const CHostAddress& address, const QDir recordBaseDir ) :
+CJamClient::CJamClient ( const qint64 frame, const int _numChannels, const QString name, const CHostAddress& address, const QDir recordBaseDir, const int uid ) :
     startFrame ( frame ),
     numChannels ( static_cast<uint16_t> ( _numChannels ) ),
     name ( name ),
     address ( address ),
+    uid ( uid ),
     out ( nullptr )
 {
     // At this point we may not have much of a name
     QString fileName = ClientName() + "-" + QString::number ( frame ) + "-" + QString::number ( _numChannels );
+    // 1215 录音归属: 尾缀 -u<uid>——中文昵称经 TranslateChars 碾成下划线同形(2/3/4字全"____"),
+    // 分轨归属只认 uid(api 侧剥尾缀直查 users);ghost/鼓机走环回豁免=0。affix 撞号去重仍在尾缀之后(_1)。
+    fileName += "-u" + QString::number ( uid );
     QString affix    = "";
     while ( recordBaseDir.exists ( fileName + affix + ".wav" ) )
     {
@@ -252,7 +256,8 @@ void CJamSession::Frame ( const int              iChID,
                           const CHostAddress     address,
                           const int              numAudioChannels,
                           const CVector<int16_t> data,
-                          int                    iServerFrameSizeSamples )
+                          int                    iServerFrameSizeSamples,
+                          const int              iUid )
 {
     if ( iChID == chIdDisconnected )
     {
@@ -264,7 +269,7 @@ void CJamSession::Frame ( const int              iChID,
     if ( vecptrJamClients[iChID] == nullptr )
     {
         // then we have not seen this client this session
-        vecptrJamClients[iChID] = new CJamClient ( currentFrame, numAudioChannels, name, address, sessionDir );
+        vecptrJamClients[iChID] = new CJamClient ( currentFrame, numAudioChannels, name, address, sessionDir, iUid );
     }
     else if ( numAudioChannels != vecptrJamClients[iChID]->NumAudioChannels() ||
               address.InetAddr != vecptrJamClients[iChID]->ClientAddress().InetAddr ||
@@ -277,7 +282,8 @@ void CJamSession::Frame ( const int              iChID,
         }
         else
         {
-            vecptrJamClients[iChID] = new CJamClient ( currentFrame, numAudioChannels, name, address, sessionDir );
+            // 1215: 录音中重连(地址/声道变化)的新轨——uid 随帧穿层,新文件名同样带 -u<uid>(同用户双段各自成轨)
+            vecptrJamClients[iChID] = new CJamClient ( currentFrame, numAudioChannels, name, address, sessionDir, iUid );
         }
     }
 
@@ -617,7 +623,8 @@ void CJamRecorder::OnFrame ( const int              iChID,
                              const QString          name,
                              const CHostAddress     address,
                              const int              numAudioChannels,
-                             const CVector<int16_t> data )
+                             const CVector<int16_t> data,
+                             const int              iUid )
 {
     // Make sure we are ready
     if ( !isRecording )
@@ -634,6 +641,6 @@ void CJamRecorder::OnFrame ( const int              iChID,
     // needs to be after Start() as that also locks
     {
         QMutexLocker mutexLocker ( &ChIdMutex );
-        currentSession->Frame ( iChID, name, address, numAudioChannels, data, iServerFrameSizeSamples );
+        currentSession->Frame ( iChID, name, address, numAudioChannels, data, iServerFrameSizeSamples, iUid );
     }
 }

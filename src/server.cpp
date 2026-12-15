@@ -319,6 +319,7 @@ CServer::CServer ( const int          iNewMaxNumChan,
 
     // jamony 1119 v2 门口验票状态初始化
     vecstrTicketNick.Init ( iMaxNumChannels, QString ( "" ) );
+    veciTicketUid.Init ( iMaxNumChannels, 0 ); // 1215 录音归属:uid 账本与昵称账本同生同灭
 
     // 两档日志:强制档=门口铁闸(无票=频道不出生零回应);观察档=门开着只记账(老壳无扰)
     if ( bTicketEnforce && !strTicketSecret.isEmpty() )
@@ -640,6 +641,8 @@ void CServer::OnTicketReceived ( int iChanID, const QString& strTicket )
         }
     }
 
+    veciTicketUid[iChanID] = strUid.toInt(); // 1215: 观察档/频道内呈票路径的 uid 记账(与门口路径同账本)
+
     qInfo() << qUtf8Printable ( QString ( "[jamony-ticket] ACCEPT ch=%1 uid=%2 nick=%3 role=%4" )
                                     .arg ( iChanID )
                                     .arg ( strUid, strNickname, strRole ) );
@@ -790,6 +793,7 @@ int CServer::DoorAdmitTicket ( const CHostAddress& RecHostAddr, const CVector<ui
     }
 
     vecstrTicketNick[iChanID] = strNickname; // 进门后 CHANNEL_INFOS 到达时核对
+    veciTicketUid[iChanID]    = strUid.toInt(); // 1215 录音归属:门口路径 uid 记账(强制档主战场)
 
     // ⚠️门口不直发欢迎脉冲:此刻频道刚出生未连通(IsConnected=false),协议闸会把整队
     // 冲掉(1119 实锤);欢迎脉冲交给原生音频路径——首包音频 PS_NEW_CONNECTION 自然触发,
@@ -1052,7 +1056,8 @@ void CServer::OnTimer()
                                   vecChannels[iCurChanID].GetName(),
                                   vecChannels[iCurChanID].GetAddress(),
                                   vecNumAudioChannels[iChanCnt],
-                                  vecvecsData[iChanCnt] );
+                                  vecvecsData[iChanCnt],
+                                  veciTicketUid[iCurChanID] ); // 1215: 分轨归属随帧下行
             }
 
             // processing without multithreading
@@ -1791,6 +1796,7 @@ void CServer::InitChannel ( const int iNewChanID, const CHostAddress& InetAddr )
     // 上一任的昵称残账在此清掉,门口验票通过后随即填自己的(音频路径出生=保持空=不核对)。
     // 原先在 OnNewConnection 清账会被迟到的出生通知重复触发+护栏挡错对象,已废。
     vecstrTicketNick[iNewChanID] = "";
+    veciTicketUid[iNewChanID]     = 0; // 1215: uid 账本同点同清,槽位复用绝不带上一任残账
 
     // reset channel info
     vecChannels[iNewChanID].ResetInfo();
